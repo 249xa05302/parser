@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ParseKit · Complaint parser</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f7fa;color:#093C5D;font:15px system-ui,sans-serif}main,nav{width:min(1130px,92%);margin:auto}
+header{background:white;border-bottom:1px solid #dce8ef}nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav{height:74px;font-size:21px;letter-spacing:-1px}small,footer{font-size:13px;color:#3B7597;letter-spacing:0}
+b i{background:#093C5D;color:#5DF8D8;padding:7px;border-radius:10px;font: bold 18px monospace;margin-right:9px}
+h1{font-size:clamp(32px,4vw,48px);letter-spacing:-2px;margin:0 0 8px}p{margin:0;color:#3B7597;line-height:1.6}
+.intro{margin:46px 0 30px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+section{background:white;border-radius:20px;padding:24px;box-shadow:0 8px 32px #093c5d0d;border:1px solid #dae8ef;display:flex;flex-direction:column;min-width:0}
+h2{font-size:18px;margin:0;letter-spacing:-.4px}button,a{cursor:pointer;font:600 13px system-ui;color:inherit;background:none;border:0;text-decoration:none;padding:8px}
+button:hover,a:hover{text-decoration:underline}button:disabled{opacity:.45;cursor:default}
+textarea,pre{font:16px/1.65 system-ui;width:100%;background:#f7fafc;border:1px solid #cddfe9;border-radius:12px;padding:18px;margin:18px 0 6px;color:#093C5D;min-height:215px;flex:1;resize:vertical;outline-color:#3B7597}
+.samples{display:flex;flex-wrap:wrap;gap:7px;margin:18px 0}.samples button{background:#eaf5f8;border-radius:8px;color:#225673;padding:8px 12px}
+#go{background:#5DF8D8;border-radius:11px;padding:15px;font-size:16px}#go:hover{background:#6FD1D7;text-decoration:none}
+.dark{background:#093C5D;color:white;border-color:#093C5D}.dark small{color:#5DF8D8}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.8 Consolas,monospace;background:#062f4b;border:0;max-height:395px;overflow:auto;color:#def6ff;margin-bottom:18px}
+span{color:#6FD1D7}em{color:#5DF8D8;font-style:normal}.dark button{border:1px solid #43738c;border-radius:8px;padding:10px 15px}
+footer{padding:20px 0} @media(max-width:800px){.grid{grid-template-columns:1fr}.intro{margin:25px 0}section{padding:16px}pre{flex:auto}}
+</style>
+<header><nav><b><i>{/}</i>ParseKit</b><small>● &nbsp; Local processing</small></nav></header>
+<main><div class="intro"><h1>Bug & complaint parser</h1><p>Turn a messy report into validated JSON. Try a sample or paste your own text.</p></div>
+<div class="grid"><section>
+<div class="row"><h2><label for="raw">Original report</label></h2><button id="clear">Clear</button></div>
+<textarea id="raw" maxlength="5000" placeholder="Paste a bug or complaint here…"></textarea>
+<div class="row"><small>Ctrl + Enter to parse</small><small id="count"></small></div>
+<div class="samples"><button>Login bug</button><button>Billing complaint</button><button>Feature request</button></div>
+<button id="go">Parse report &nbsp; →</button></section>
+<section class="dark"><div class="row"><h2>JSON output</h2><small role="status" id="state"></small></div>
+<pre id="result"></pre><div class="row"><a href="/schema" target="_blank">View schema ↗</a><div><button id="copy">Copy</button> <button id="save">Download ↓</button></div></div></section></div>
+<footer>Rule-based extraction · Pydantic v2 <small>One report at a time</small></footer></main>
+<script>
+const $=id=>document.getElementById(id), raw=$('raw'),output=$('result'),state=$('state')
+let version=0
+function reset(){
+ version++
+ $('count').textContent=raw.value.length+' / 5000'
+ output.textContent='Waiting for a report…'
+ state.textContent=''
+ $('copy').disabled=$('save').disabled=true
+ $('copy').textContent='Copy'
+}
+raw.oninput=reset
+$('clear').onclick=()=>{raw.value='';reset();raw.focus()}
+async function parse(){
+ reset()
+ const v=version
+ if(!raw.value.trim()){output.textContent='Enter a report first.';return}
+ try{
+ const res=await fetch('/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:raw.value})})
+ const data=await res.json()
+ if(v!==version)return
+ if(!res.ok){output.textContent=data.error;return}
+ output.textContent=''
+ for(const token of JSON.stringify(data,null,2).split(/("(?:\\.|[^"\\])*"(?=:)|\bnull\b)/g)){
+ const part=document.createElement(token.startsWith('"')?'span':token==='null'?'em':'samp')
+ part.textContent=token;output.append(part)
+ }
+ state.textContent='✓ Schema valid'
+ $('copy').disabled=$('save').disabled=false
+ }catch{if(v===version)output.textContent='Cannot reach the parser. Restart the app.'}
+}
+$('go').onclick=parse
+raw.onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter')parse()}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(output.textContent);$('copy').textContent='Copied!'}catch{state.textContent='Select and copy manually'}}
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([output.textContent],{type:'application/json'}));a.download='report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+const samples=['hey!! app crashes every time I log in on Android... getting error 503. tried reinstalling, still stuck. pls fix ASAP!','I got charged twice for my order!! need a refund, no rush.','Could you add dark mode on iOS?']
+document.querySelectorAll('.samples button').forEach((b,i)=>b.onclick=()=>{raw.value=samples[i];parse()})
+document.querySelector('.samples button').click()
+</script></html>
